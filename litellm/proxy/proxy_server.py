@@ -1274,21 +1274,11 @@ try:
     from litellm.proxy import enterprise
 except Exception:
     # when using litellm docker image
-    try:
-        from litellm import enterprise
-    except Exception:
-        pass
+    pass
 
 ###################
 # Import enterprise routes
-try:
-    from litellm_enterprise.proxy.enterprise_routes import router as _enterprise_router
-    from litellm_enterprise.proxy.proxy_server import EnterpriseProxyConfig
-
-    enterprise_router = _enterprise_router
-    enterprise_proxy_config: EnterpriseProxyConfig | None = EnterpriseProxyConfig()
-except ImportError:
-    enterprise_proxy_config = None
+enterprise_proxy_config = None
 ###################
 
 server_root_path: Final = get_server_root_path()
@@ -11959,63 +11949,15 @@ class ProxyStartupEvent:
             proxy_config.record_cleanup_schedule_attempt(cleanup_settings)
         ### CHECK BATCH COST ###
         if llm_router is not None and PROXY_BATCH_POLLING_ENABLED:
-            try:
-                from litellm_enterprise.proxy.common_utils.check_batch_cost import (
-                    CheckBatchCost,
-                )
-
-                check_batch_cost_job: Final = CheckBatchCost(
-                    proxy_logging_obj=proxy_logging_obj,
-                    prisma_client=prisma_client,
-                    llm_router=llm_router,
-                    track_unmanaged_batch_cost=general_settings.get("track_unmanaged_batch_cost", False),
-                )
-                await check_batch_cost_job.confirm_batch_processed_support()
-                scheduler.add_job(
-                    check_batch_cost_job.check_batch_cost,
-                    "interval",
-                    seconds=proxy_batch_polling_interval + random.randint(0, 30),  # Add small random offset
-                    # REMOVED jitter parameter - major cause of memory leak
-                    id="check_batch_cost_job",
-                    replace_existing=True,
-                    misfire_grace_time=APSCHEDULER_MISFIRE_GRACE_TIME,
-                )
-                verbose_proxy_logger.info("Batch cost check job scheduled successfully")
-
-            except Exception as e:
-                verbose_proxy_logger.debug("Failed to setup batch cost checking: %s", e)
-                verbose_proxy_logger.debug(
-                    "Checking batch cost for LiteLLM Managed Files is an Enterprise Feature. Skipping..."
-                )
+            verbose_proxy_logger.debug(
+                "Checking batch cost for LiteLLM Managed Files is an Enterprise Feature. Skipping..."
+            )
 
         ### CHECK RESPONSES COST ###
         if llm_router is not None and PROXY_BATCH_POLLING_ENABLED:
-            try:
-                from litellm_enterprise.proxy.common_utils.check_responses_cost import (
-                    CheckResponsesCost,
-                )
-
-                check_responses_cost_job: Final = CheckResponsesCost(
-                    proxy_logging_obj=proxy_logging_obj,
-                    prisma_client=prisma_client,
-                    llm_router=llm_router,
-                )
-                scheduler.add_job(
-                    check_responses_cost_job.check_responses_cost,
-                    "interval",
-                    seconds=proxy_batch_polling_interval + random.randint(0, 30),  # Add small random offset
-                    # REMOVED jitter parameter - major cause of memory leak
-                    id="check_responses_cost_job",
-                    replace_existing=True,
-                    misfire_grace_time=APSCHEDULER_MISFIRE_GRACE_TIME,
-                )
-                verbose_proxy_logger.info("Responses cost check job scheduled successfully")
-
-            except Exception as e:
-                verbose_proxy_logger.debug("Failed to setup responses cost checking: %s", e)
-                verbose_proxy_logger.debug(
-                    "Checking responses cost for LiteLLM Managed Files is an Enterprise Feature. Skipping..."
-                )
+            verbose_proxy_logger.debug(
+                "Checking responses cost for LiteLLM Managed Files is an Enterprise Feature. Skipping..."
+            )
 
         # MEMORY LEAK FIX: Start scheduler with paused=False to avoid backlog processing
         # Do NOT reset job times to "now" as this can trigger the memory leak
@@ -12181,39 +12123,8 @@ class ProxyStartupEvent:
         so the background jobs registered after it still start."""
         if premium_user is not True or prisma_client is None:
             return None
-        try:
-            from litellm_enterprise.enterprise_callbacks.send_emails.base_email import (
-                BaseEmailLogger,  # pyright: ignore[reportUnknownVariableType]  # litellm_enterprise is absent from the type-check venv
-            )
-
-            from litellm.proxy.common_utils.key_expiry_alert_manager import (
-                KeyExpiryAlertManager,
-                KeyExpiryEmailLogger,
-            )
-            from litellm.proxy.common_utils.key_expiry_alerts import configured_key_expiry_alert_days
-
-            expiry_email_loggers: Final = litellm.logging_callback_manager.get_custom_loggers_for_type(
-                callback_type=BaseEmailLogger  # pyright: ignore[reportUnknownArgumentType]  # litellm_enterprise is absent from the type-check venv
-            )
-            expiry_alerting_config: Final = _GENERAL_SETTINGS_VIEW.validate_python(general_settings).get("alerting")
-            if not expiry_email_loggers and "email" not in (as_object_list(expiry_alerting_config) or ()):
-                return None
-            expiry_email_logger: Final = next(
-                (logger for logger in expiry_email_loggers if isinstance(logger, KeyExpiryEmailLogger)),
-                proxy_logging_obj.email_logging_instance,
-            )
-            if not isinstance(expiry_email_logger, KeyExpiryEmailLogger):
-                return None
-            return KeyExpiryAlertManager(
-                prisma_client=prisma_client,
-                cache=proxy_logging_obj.internal_usage_cache.dual_cache,
-                email_logger=expiry_email_logger,
-                default_days=lambda: configured_key_expiry_alert_days(current_general_settings()),
-                pod_lock_manager=proxy_logging_obj.db_spend_update_writer.pod_lock_manager,
-            )
-        except Exception:  # noqa: BLE001  # a setup failure must not stop later background jobs registering
-            verbose_proxy_logger.exception("Failed to set up key expiry alert job")
-            return None
+        verbose_proxy_logger.exception("Failed to set up key expiry alert job")
+        return None
 
     @classmethod
     async def _initialize_expired_ui_session_key_cleanup_background_job(cls, scheduler: AsyncIOScheduler):

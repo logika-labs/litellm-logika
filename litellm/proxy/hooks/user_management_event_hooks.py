@@ -142,15 +142,10 @@ class UserManagementEventHooks:
         if send_invite_email is not True:
             return False
 
-        try:
-            from litellm_enterprise.enterprise_callbacks.send_emails.base_email import (
-                BaseEmailLogger,
-            )
-        except ImportError:
-            verbose_proxy_logger.warning(
-                "Defaulting to using Legacy Email Hooks." + CommonProxyErrors.missing_enterprise_package.value
-            )
-            return False
+        verbose_proxy_logger.warning(
+            "Defaulting to using Legacy Email Hooks." + CommonProxyErrors.missing_enterprise_package.value
+        )
+        return False
 
         email_loggers: Final = tuple(
             email_logger

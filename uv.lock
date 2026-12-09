@@ -22,7 +22,6 @@ pypdf = "2026-10-28T17:01:00Z"
 [manifest]
 members = [
     "litellm",
-    "litellm-enterprise",
     "litellm-proxy",
     "litellm-proxy-extras",
 ]
@@ -5061,6 +5060,7 @@ dependencies = [
     { name = "importlib-metadata" },
     { name = "jinja2" },
     { name = "jsonschema" },
+    { name = "logika-otel" },
     { name = "openai" },
     { name = "packaging" },
     { name = "pydantic", version = "2.13.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.15'" },
@@ -5134,7 +5134,6 @@ proxy = [
     { name = "httpx2" },
     { name = "inquirerpy" },
     { name = "ldap3" },
-    { name = "litellm-enterprise" },
     { name = "litellm-proxy-extras" },
     { name = "mcp" },
     { name = "opentelemetry-api" },
@@ -5393,9 +5392,9 @@ requires-dist = [
     { name = "keyring", marker = "extra == 'cli'", specifier = ">=25.6.0,<26.0" },
     { name = "langfuse", marker = "extra == 'proxy-runtime'", specifier = ">=4.7,<5.0" },
     { name = "ldap3", marker = "extra == 'proxy'", specifier = ">=2.9.1,<3.0" },
-    { name = "litellm-enterprise", marker = "extra == 'proxy'", editable = "litellm/enterprise" },
     { name = "litellm-proxy-extras", marker = "extra == 'proxy'", editable = "litellm/proxy-extras" },
     { name = "llm-sandbox", marker = "extra == 'proxy-runtime'", specifier = ">=0.3.39,<1.0" },
+    { name = "logika-otel", editable = "../../logika/otel/python" },
     { name = "mangum", marker = "extra == 'proxy-runtime'", specifier = ">=0.17.0,<1.0" },
     { name = "mcp", marker = "extra == 'mcp'", specifier = ">=2.3.0,<3" },
     { name = "mcp", marker = "extra == 'proxy'", specifier = ">=2.3.0,<3" },
@@ -5610,11 +5609,6 @@ requires-dist = [
 provides-extras = ["test"]
 
 [[package]]
-name = "litellm-enterprise"
-version = "0.1.92"
-source = { editable = "litellm/enterprise" }
-
-[[package]]
 name = "litellm-proxy"
 version = "1.113.0"
 source = { editable = "litellm/packaging/litellm-proxy" }
@@ -5696,6 +5690,23 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/56/5a/e6cccc98d30358b8beee47c61c2a1ca66ac7a76a07de9ba333aa5219b9a6/logfire-5.2.0.tar.gz", hash = "sha256:5fb9ddda303759766e86f5704a1ae96f3a0072906d52e21fbaad2e3c3b03f823", size = 1404990, upload-time = "2026-10-13T17:36:30.746Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/73/cb/bfcd484c16eeac8cdeb2defe1a2ee39bb1b4b6e69324b85515e7818eb678/logfire-5.2.0-py3-none-any.whl", hash = "sha256:c73dd02cfe048f2254e803962aa992d7f53217d121f3488e797926c30442342c", size = 495128, upload-time = "2026-10-13T17:36:27.305Z" },
+]
+
+[[package]]
+name = "logika-otel"
+version = "0.0.0"
+source = { editable = "../../logika/otel/python" }
+dependencies = [
+    { name = "cryptography" },
+    { name = "opentelemetry-exporter-otlp-proto-http", extra = ["requests"] },
+    { name = "opentelemetry-sdk" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "cryptography", specifier = ">=42" },
+    { name = "opentelemetry-exporter-otlp-proto-http", extras = ["requests"], specifier = ">=1.45.0" },
+    { name = "opentelemetry-sdk", specifier = ">=1.45.0" },
 ]
 
 [[package]]
@@ -7019,6 +7030,12 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/db/07/b7b01ecb69d02f540e679a9e36f7413d081f225bbbed4469d212ada10bb7/opentelemetry_exporter_otlp_proto_http-1.45.2.tar.gz", hash = "sha256:5984a3fb46bc4628e4e2b85d4a6e72637e03962aae6cf372791137768a4ad939", size = 28843, upload-time = "2026-10-29T17:29:46.15Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/32/65/f64d7d2450217e2989714e1dee15e19bf79a77a313387abac0cac77bc10e/opentelemetry_exporter_otlp_proto_http-1.45.2-py3-none-any.whl", hash = "sha256:6e4d025138829d0ee57946930c2ccad6491ad4d92a958e9c7eea69278fe60cfc", size = 22180, upload-time = "2026-10-29T17:29:20.154Z" },
+]
+
+[package.optional-dependencies]
+requests = [
+    { name = "opentelemetry-exporter-http-transport", extra = ["requests"] },
+    { name = "requests" },
 ]
 
 [[package]]

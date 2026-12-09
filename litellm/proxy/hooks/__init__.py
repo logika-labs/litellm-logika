@@ -68,10 +68,7 @@ def get_proxy_hook(
 
 ### CHECK IF ENTERPRISE HOOKS ARE AVAILABLE ####
 
-try:
-    from litellm.enterprise.enterprise_hooks import ENTERPRISE_PROXY_HOOKS
-except ImportError:
-    ENTERPRISE_PROXY_HOOKS = {}
+ENTERPRISE_PROXY_HOOKS = {}
 
 
 ### update PROXY_HOOKS with ENTERPRISE_PROXY_HOOKS ###

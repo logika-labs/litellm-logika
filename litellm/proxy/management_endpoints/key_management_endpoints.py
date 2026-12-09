@@ -1770,17 +1770,6 @@ async def _common_key_generation_helper(
     await validate_guardrail_names(data.guardrails, _requested_metadata, None, prisma_client, license_first=True)
 
     # APPLY ENTERPRISE KEY MANAGEMENT PARAMS
-    try:
-        from litellm_enterprise.proxy.management_endpoints.key_management_endpoints import (
-            apply_enterprise_key_management_params,
-        )
-
-        enterprise_data: Final[object] = apply_enterprise_key_management_params(data, team_table)
-        data = GenerateKeyRequest.model_validate(enterprise_data)
-    except Exception as e:
-        verbose_proxy_logger.debug(
-            "litellm.proxy.proxy_server.generate_key_fn(): Enterprise key management params not applied - %s", e
-        )
 
     await _enforce_custom_key_policy(
         hook=_custom_key_policy_hook(proxy_server),

@@ -132,14 +132,7 @@ def _allowed_passthrough_routes(metadata: Mapping[str, object] | None) -> object
 class RouteChecks:
     @staticmethod
     def check_route_enabled(route: str) -> None:
-        try:
-            from litellm_enterprise.proxy.auth.route_checks import EnterpriseRouteChecks
-
-            EnterpriseRouteChecks.should_call_route(route=route)
-        except HTTPException as e:
-            raise e
-        except Exception:
-            pass
+        return None
 
     @staticmethod
     def should_call_route(

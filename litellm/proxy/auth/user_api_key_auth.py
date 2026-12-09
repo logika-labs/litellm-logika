@@ -233,15 +233,7 @@ if TYPE_CHECKING:
     from litellm.proxy.auth.host.python import PythonAuthHost
     from litellm.rust_bridge._native import RustAuthOutcome, RustAuthSettings
 
-try:
-    from litellm_enterprise.proxy.auth.user_api_key_auth import (
-        enterprise_custom_auth as _enterprise_custom_auth,
-    )
-
-    enterprise_custom_auth: Callable | None = _enterprise_custom_auth
-except ImportError as e:
-    verbose_proxy_logger.debug("Error in enterprise custom auth: %s", e)
-    enterprise_custom_auth = None
+enterprise_custom_auth: Callable | None = None
 
 user_api_key_service_logger_obj: Final = ServiceLogging()  # used for tracking latency on OTEL
 

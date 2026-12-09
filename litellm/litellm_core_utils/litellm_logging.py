@@ -352,24 +352,12 @@ if TYPE_CHECKING:
     from litellm.proxy.hooks.autorouter_baseline_cache import BaselineCacheContext, CapturedBaselineObservation
     from litellm.proxy.hooks.search_free_tier import SearchAllowanceAllocation
     from litellm.types.llms.base import HiddenParams
-try:
-    from litellm_enterprise.enterprise_callbacks.callback_controls import (
-        EnterpriseCallbackControls,
-    )
-    from litellm_enterprise.litellm_core_utils.litellm_logging import (
-        StandardLoggingPayloadSetup as EnterpriseStandardLoggingPayloadSetup,
-    )
+# This build carries no litellm-enterprise: its callback controls and payload setup are absent, and the open
+# generic API logger is used directly.
+from litellm.integrations.generic_api.generic_api_callback import GenericAPILogger
 
-    from litellm.integrations.generic_api.generic_api_callback import GenericAPILogger
-
-    EnterpriseStandardLoggingPayloadSetupVAR: type[EnterpriseStandardLoggingPayloadSetup] | None = (
-        EnterpriseStandardLoggingPayloadSetup
-    )
-except Exception as e:
-    verbose_logger.debug("[Non-Blocking] Unable to import GenericAPILogger - LiteLLM Enterprise Feature - %s", e)
-    GenericAPILogger = CustomLogger
-    EnterpriseCallbackControls = None
-    EnterpriseStandardLoggingPayloadSetupVAR = None
+EnterpriseCallbackControls = None
+EnterpriseStandardLoggingPayloadSetupVAR = None
 
 
 class _EnterpriseAlertingLoggers(NamedTuple):
@@ -386,17 +374,7 @@ class BridgedChatRequest(NamedTuple):
 
 @functools.cache
 def _enterprise_alerting_loggers() -> _EnterpriseAlertingLoggers:
-    try:
-        from litellm_enterprise.enterprise_callbacks.pagerduty.pagerduty import PagerDutyAlerting
-        from litellm_enterprise.enterprise_callbacks.send_emails.resend_email import ResendEmailLogger
-        from litellm_enterprise.enterprise_callbacks.send_emails.sendgrid_email import SendGridEmailLogger
-        from litellm_enterprise.enterprise_callbacks.send_emails.smtp_email import SMTPEmailLogger
-    except Exception as e:
-        verbose_logger.debug(
-            "[Non-Blocking] Unable to import enterprise alerting loggers - LiteLLM Enterprise Feature - %s",
-            e,
-        )
-        return _EnterpriseAlertingLoggers(CustomLogger, CustomLogger, CustomLogger, CustomLogger)
+    return _EnterpriseAlertingLoggers(CustomLogger, CustomLogger, CustomLogger, CustomLogger)
     return _EnterpriseAlertingLoggers(PagerDutyAlerting, ResendEmailLogger, SendGridEmailLogger, SMTPEmailLogger)
 
 

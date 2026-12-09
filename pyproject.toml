@@ -39,6 +39,8 @@ dependencies = [
     "jsonschema>=4.0.0,<5.0",
     "boto3>=1.43.117,<2.0",
     "certifi>=2026.10.19",
+    # Logika: the events below are emitted through its enhancer (only once an SDK key is configured).
+    "logika-otel",
     "typing-extensions>=4.13.0,<5.0",
 ]
 
@@ -98,7 +100,6 @@ proxy = [
     "httpx2>=2.10.0,<3",
     "pydantic>=2.12.0,<3",
     "litellm-proxy-extras==0.4.123",
-    "litellm-enterprise==0.1.92",
     "RestrictedPython>=8.5,<9.0",
     "rich>=13.9.4,<14.0",
     "InquirerPy>=0.3.4,<1.0",
@@ -446,12 +447,12 @@ brotli = "2026-10-22T14:01:00Z"
 pypdf = "2026-10-28T17:01:00Z"
 
 [tool.uv.sources]
+logika-otel = { path = "../../logika/otel/python", editable = true }
 litellm-proxy = { workspace = true }
 litellm-proxy-extras = { workspace = true }
-litellm-enterprise = { workspace = true }
 
 [tool.uv.workspace]
-members = ["litellm/enterprise", "litellm/proxy-extras", "litellm/packaging/litellm-proxy"]
+members = ["litellm/proxy-extras", "litellm/packaging/litellm-proxy"]
 
 [tool.commitizen]
 version = "1.113.0"

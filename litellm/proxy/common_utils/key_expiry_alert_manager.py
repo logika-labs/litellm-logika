@@ -150,13 +150,8 @@ class KeyExpiryAlertManager:
             return False
 
     async def _send_due_alerts(self) -> None:
-        try:
-            from litellm_enterprise.enterprise_callbacks.send_emails.endpoints import (
-                get_email_settings,  # pyright: ignore[reportUnknownVariableType]  # litellm_enterprise is absent from the type-check venv
-            )
-        except ImportError:
-            logger.debug("Enterprise package not installed, skipping key expiry alerts")
-            return
+        logger.debug("Enterprise package not installed, skipping key expiry alerts")
+        return
 
         if not (await get_email_settings(self.prisma_client)).get(VIRTUAL_KEY_EXPIRING_EMAIL_EVENT, False):  # pyright: ignore[reportUnknownMemberType]  # litellm_enterprise is absent from the type-check venv
             return
