@@ -1229,6 +1229,9 @@ def _initialize_loggers_with_handler(handler: logging.Handler):
         lg.handlers.clear()  # remove any existing handlers
         lg.addHandler(handler)  # add JSON formatter handler
         lg.propagate = False  # prevent bubbling to parent/root
+    from litellm import logika
+
+    logika.attach_logging()  # the handlers just cleared held Logika's logging bridge, which no longer sees these
     if (configured_level := os.getenv("LITELLM_LOG")) is not None:
         logging.getLogger().setLevel(resolve_log_level(configured_level))
 

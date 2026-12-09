@@ -1,0 +1,483 @@
+{
+  "ledger": "litellm",
+  "project": "pr_AO8UzPCl",
+  "components": [
+    {
+      "name": "litellm",
+      "paths": [
+        "litellm/"
+      ],
+      "languages": [
+        "python",
+        "rust"
+      ],
+      "init": [
+        "litellm/logika.py",
+        "litellm/proxy/proxy_server.py",
+        "litellm/rust/crates/python-bridge/src/logika.rs"
+      ],
+      "version": "pyproject.toml: project.version",
+      "instrumented": true,
+      "conventions": {
+        "helpers": [
+          "logika.event",
+          "logika.moment",
+          "crate::logika::moment"
+        ],
+        "identity": "*_id",
+        "notes": "Events go through litellm/logika.py (Python) and python-bridge/src/logika.rs (Rust), never OpenTelemetry's global provider: LiteLLM's own OTel integration owns that."
+      }
+    }
+  ],
+  "config": {
+    "generate": [],
+    "ignore": [
+      "tests/**",
+      "docs/**",
+      "cookbook/**",
+      "litellm/ui/**",
+      "litellm/vscode-extension/**",
+      "litellm/scripts/**",
+      "litellm/deploy/**",
+      "**/tests/**",
+      ".github/**"
+    ]
+  },
+  "params": {
+    "route": {
+      "type": "str",
+      "description": "the proxy route the request asked for, e.g. /chat/completions"
+    },
+    "outcome": {
+      "type": "str",
+      "description": "how the unit of work ended: allowed or refused_<why> for auth; passed, refused or failed for a budget gate; success or failure for a call or fallback"
+    },
+    "status": {
+      "type": "int",
+      "description": "the HTTP status the proxy answered auth with"
+    },
+    "refusal_type": {
+      "type": "str",
+      "description": "LiteLLM's error type for a refusal, e.g. budget_exceeded, auth_error"
+    },
+    "key_id": {
+      "type": "str",
+      "description": "the virtual key's hashed token, as LiteLLM stores it",
+      "identity": true
+    },
+    "team_id": {
+      "type": "str",
+      "description": "the team the key belongs to",
+      "identity": true
+    },
+    "user_id": {
+      "type": "str",
+      "description": "the internal user the key belongs to",
+      "identity": true
+    },
+    "key_spend": {
+      "type": "float",
+      "description": "the key's spend in USD as its cached row held it when the request was let through"
+    },
+    "key_max_budget": {
+      "type": "float",
+      "description": "the key's max budget in USD, absent when it has none"
+    },
+    "team_spend": {
+      "type": "float",
+      "description": "the team's spend in USD as its cached row held it"
+    },
+    "team_max_budget": {
+      "type": "float",
+      "description": "the team's max budget in USD, absent when it has none"
+    },
+    "budget_throttled": {
+      "type": "bool",
+      "description": "the key was let through over budget on purpose, throttled (throttle_on_budget_exceeded)"
+    },
+    "team_key": {
+      "type": "bool",
+      "description": "the key belongs to a team"
+    },
+    "user_budget_on_team_keys": {
+      "type": "bool",
+      "description": "general_settings.apply_user_budget_to_team_keys: a team key is held to its user's budget too"
+    },
+    "user_spend": {
+      "type": "float",
+      "description": "the user's spend in USD as the loaded user row held it"
+    },
+    "user_max_budget": {
+      "type": "float",
+      "description": "the user's effective max budget in USD (with rollover credit), absent when none"
+    },
+    "end_user_spend": {
+      "type": "float",
+      "description": "the end user's (customer's) spend in USD"
+    },
+    "end_user_max_budget": {
+      "type": "float",
+      "description": "the end user's max budget in USD, absent when none"
+    },
+    "refused_scope": {
+      "type": "str",
+      "description": "the scope whose budget refused the request: key, team, user, end_user, organization, \u2026"
+    },
+    "check": {
+      "type": "str",
+      "description": "which budget gate decided: key_max, team_max, user, end_user, organization, key_soft, \u2026"
+    },
+    "spend": {
+      "type": "float",
+      "description": "the spend in USD the budget gate compared, as it read it (the cross-pod counter, else the row)"
+    },
+    "max_budget": {
+      "type": "float",
+      "description": "the budget in USD the gate compared spend to, absent for a soft-budget gate"
+    },
+    "soft_budget": {
+      "type": "float",
+      "description": "the soft budget in USD an alert-only gate compared spend to"
+    },
+    "decision": {
+      "type": "str",
+      "description": "the budget gate's decision: skip, pass, alert, throttle or refuse"
+    },
+    "call_id": {
+      "type": "str",
+      "description": "LiteLLM's id of one call (litellm_call_id), shared by its llm_call and spend_recorded",
+      "identity": true
+    },
+    "call_type": {
+      "type": "str",
+      "description": "the kind of call: acompletion, aembedding, \u2026",
+      "dimension": true
+    },
+    "model": {
+      "type": "str",
+      "description": "the model the call was sent to, as the provider names it",
+      "dimension": true
+    },
+    "model_group": {
+      "type": "str",
+      "description": "the model name the caller asked the router for",
+      "dimension": true
+    },
+    "deployment_id": {
+      "type": "str",
+      "description": "the router deployment's id",
+      "identity": true
+    },
+    "provider": {
+      "type": "str",
+      "description": "the LLM provider, e.g. openai, anthropic",
+      "dimension": true
+    },
+    "error_status": {
+      "type": "str",
+      "description": "the provider's or router's error status for a failure, e.g. 429, 500"
+    },
+    "prompt_tokens": {
+      "type": "int",
+      "description": "the prompt's tokens as LiteLLM reported them, cached ones included"
+    },
+    "completion_tokens": {
+      "type": "int",
+      "description": "the completion's tokens as LiteLLM reported them"
+    },
+    "cached_tokens": {
+      "type": "int",
+      "description": "the prompt tokens read from the provider's prompt cache (prompt_tokens_details.cached_tokens)"
+    },
+    "cache_creation_tokens": {
+      "type": "int",
+      "description": "the prompt tokens written to the provider's prompt cache"
+    },
+    "response_cost": {
+      "type": "float",
+      "description": "the call's cost in USD as LiteLLM computed it"
+    },
+    "input_cost": {
+      "type": "float",
+      "description": "the part of the cost in USD for uncached prompt tokens"
+    },
+    "cache_read_cost": {
+      "type": "float",
+      "description": "the part of the cost in USD for cached prompt tokens"
+    },
+    "cache_hit": {
+      "type": "bool",
+      "description": "LiteLLM answered from its own response cache, without calling the provider"
+    },
+    "cache_key": {
+      "type": "str",
+      "description": "the response cache's key for the call: a hash of what LiteLLM decided makes two calls the same",
+      "identity": true
+    },
+    "amount": {
+      "type": "float",
+      "description": "the spend in USD written for the call (the spend log row's spend)"
+    },
+    "ledger": {
+      "type": "bool",
+      "description": "spend went through the spend-logs ledger (the Rust writer) rather than the Python batch"
+    },
+    "spend_log_kept": {
+      "type": "bool",
+      "description": "a spend log row is written for the call (disable_spend_logs is off)"
+    },
+    "fallback_model": {
+      "type": "str",
+      "description": "the model the fallback call went to"
+    },
+    "error_type": {
+      "type": "str",
+      "description": "the exception class that caused the fallback or failure"
+    },
+    "cooldown_s": {
+      "type": "float",
+      "description": "how long the deployment's cooldown lasts, in seconds"
+    },
+    "age_s": {
+      "type": "float",
+      "description": "how long ago the deployment's cooldown began, in seconds, when the router read it"
+    },
+    "descriptor": {
+      "type": "str",
+      "description": "what a rate limit is keyed on: api_key, user, team, model_per_key, \u2026",
+      "dimension": true
+    },
+    "descriptor_value": {
+      "type": "str",
+      "description": "the value the rate limit is keyed on (a key's hash, a team's id)"
+    },
+    "limit_type": {
+      "type": "str",
+      "description": "requests, tokens or max_parallel_requests"
+    },
+    "code": {
+      "type": "str",
+      "description": "the limiter's verdict for this limit: OK or OVER_LIMIT"
+    },
+    "overall_code": {
+      "type": "str",
+      "description": "the limiter's verdict for the request: OK or OVER_LIMIT"
+    },
+    "current_limit": {
+      "type": "int",
+      "description": "the limit's size per window"
+    },
+    "limit_remaining": {
+      "type": "int",
+      "description": "what the window had left after this request was counted"
+    }
+  },
+  "events": [
+    {
+      "name": "auth",
+      "message": "Auth on {route}: {outcome}",
+      "params": [
+        "route",
+        "outcome?",
+        "status?",
+        "refusal_type?",
+        "key_id?",
+        "team_id?",
+        "user_id?",
+        "key_spend?",
+        "key_max_budget?",
+        "team_spend?",
+        "team_max_budget?",
+        "budget_throttled?"
+      ],
+      "span": {
+        "timeout": "30s"
+      },
+      "validate": "outcome IS NOT NULL AND (outcome <> 'allowed' OR key_max_budget IS NULL OR coalesce(key_spend, 0) < key_max_budget OR budget_throttled = true) AND (outcome <> 'allowed' OR team_max_budget IS NULL OR coalesce(team_spend, 0) < team_max_budget)"
+    },
+    {
+      "name": "budget_gate",
+      "message": "Budget gate {outcome} for key {key_id}",
+      "params": [
+        "outcome",
+        "team_key",
+        "user_budget_on_team_keys",
+        "key_id?",
+        "team_id?",
+        "user_id?",
+        "user_spend?",
+        "user_max_budget?",
+        "team_spend?",
+        "team_max_budget?",
+        "end_user_spend?",
+        "end_user_max_budget?",
+        "refused_scope?"
+      ],
+      "validate": "(outcome <> 'passed' OR user_max_budget IS NULL OR (team_key = true AND user_budget_on_team_keys = false) OR coalesce(user_spend, 0) < user_max_budget) AND (outcome <> 'passed' OR team_max_budget IS NULL OR coalesce(team_spend, 0) < team_max_budget) AND (outcome <> 'passed' OR end_user_max_budget IS NULL OR coalesce(end_user_spend, 0) < end_user_max_budget)"
+    },
+    {
+      "name": "budget_check",
+      "message": "Budget check {check}: {decision}",
+      "params": [
+        "check",
+        "spend?",
+        "max_budget?",
+        "soft_budget?",
+        "decision?"
+      ],
+      "span": {
+        "timeout": "10s",
+        "paths": [
+          {
+            "match": "decided",
+            "description": "Rust records every budget decision it makes"
+          }
+        ]
+      },
+      "validate": "decision IS NOT NULL AND (decision <> 'pass' OR max_budget IS NULL OR spend IS NULL OR spend < max_budget) AND (decision NOT IN ('refuse', 'throttle') OR (max_budget IS NOT NULL AND spend >= max_budget))",
+      "children": [
+        {
+          "name": "decided",
+          "message": "Rust decided {decision}",
+          "params": [
+            "decision",
+            "spend?",
+            "max_budget?",
+            "soft_budget?"
+          ],
+          "validate": "(decision <> 'pass' OR max_budget IS NULL OR spend IS NULL OR spend < max_budget)"
+        }
+      ]
+    },
+    {
+      "name": "llm_call",
+      "message": "{model} call {call_id}: {outcome}",
+      "params": [
+        "call_id",
+        "model",
+        "outcome",
+        "cache_hit",
+        "call_type?",
+        "model_group?",
+        "deployment_id?",
+        "provider?",
+        "error_status?",
+        "prompt_tokens?",
+        "completion_tokens?",
+        "cached_tokens?",
+        "cache_creation_tokens?",
+        "response_cost?",
+        "input_cost?",
+        "cache_read_cost?",
+        "cache_key?",
+        "key_id?",
+        "team_id?",
+        "user_id?"
+      ],
+      "validate": "(outcome <> 'success' OR coalesce(cached_tokens, 0) <= coalesce(prompt_tokens, 0)) AND (outcome <> 'success' OR coalesce(response_cost, 0) >= 0) AND (outcome <> 'success' OR coalesce(cache_read_cost, 0) <= coalesce(response_cost, 0))"
+    },
+    {
+      "name": "cache_write",
+      "message": "Answer stored in the response cache under {cache_key}",
+      "params": [
+        "cache_key",
+        "call_id?",
+        "key_id?",
+        "team_id?",
+        "user_id?"
+      ]
+    },
+    {
+      "name": "spend_recorded",
+      "message": "Spend {amount} recorded for call {call_id}",
+      "params": [
+        "call_id",
+        "amount",
+        "ledger",
+        "spend_log_kept",
+        "response_cost?",
+        "key_id?",
+        "team_id?",
+        "user_id?"
+      ],
+      "validate": "amount >= 0"
+    },
+    {
+      "name": "router_fallback",
+      "message": "Fallback from {model_group}: {outcome}",
+      "params": [
+        "model_group",
+        "outcome",
+        "error_type",
+        "call_id?",
+        "fallback_model?",
+        "error_status?"
+      ]
+    },
+    {
+      "name": "router_cooldown",
+      "message": "Deployment {deployment_id} cooled down for {cooldown_s}s",
+      "params": [
+        "deployment_id",
+        "error_status",
+        "cooldown_s",
+        "model_group?"
+      ],
+      "validate": "cooldown_s > 0"
+    },
+    {
+      "name": "router_cooldown_read",
+      "message": "Routing read deployment {deployment_id} as cooling down for {age_s}s of {cooldown_s}s",
+      "params": [
+        "deployment_id",
+        "age_s",
+        "cooldown_s"
+      ],
+      "validate": "age_s <= cooldown_s + 5"
+    },
+    {
+      "name": "rate_limit",
+      "message": "Rate limit {descriptor} ({limit_type}): {code}",
+      "params": [
+        "descriptor",
+        "limit_type",
+        "code",
+        "overall_code",
+        "current_limit?",
+        "limit_remaining?",
+        "descriptor_value?"
+      ],
+      "validate": "code <> 'OK' OR limit_remaining IS NULL OR limit_remaining >= 0"
+    }
+  ],
+  "rules": [
+    {
+      "name": "spend_follows_call",
+      "on": "llm_call.call_id",
+      "if": "outcome = 'success' AND key_id IS NOT NULL AND coalesce(response_cost, 0) > 0",
+      "expect": [
+        "spend_recorded.call_id"
+      ],
+      "within": "2m",
+      "description": "A key's paid call has its spend recorded"
+    }
+  ],
+  "invariants": [
+    {
+      "name": "spend_matches_cost",
+      "description": "The spend recorded for a call is what it cost",
+      "key": [
+        "call_id"
+      ],
+      "query": "SELECT s._span_id, s.amount AS recorded, c.response_cost AS cost FROM spend_recorded s JOIN llm_call c ON c.call_id = s.call_id WHERE c.outcome = 'success' AND abs(s.amount - c.response_cost) > 0.000001"
+    },
+    {
+      "name": "cache_stays_in_team",
+      "description": "A cached answer is served only to the team it was stored for",
+      "key": [
+        "cache_key"
+      ],
+      "query": "SELECT h._span_id, h.team_id AS served_to, w.team_id AS stored_for FROM llm_call h JOIN cache_write w ON w.cache_key = h.cache_key WHERE h.cache_hit = true AND w._end <= h._start AND coalesce(h.team_id, '') <> coalesce(w.team_id, '')"
+    }
+  ]
+}

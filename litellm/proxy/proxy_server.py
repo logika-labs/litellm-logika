@@ -1862,6 +1862,11 @@ async def _proxy_lifespan(app: FastAPI, resources: AsyncExitStack) -> AsyncGener
 
     settings: Final = general_settings_view()
     enforce_fips_mode(settings)
+    from litellm import logika
+
+    if logika.start(version):
+        # uvicorn re-raises the SIGTERM it caught once the lifespan ends, which skips `atexit`.
+        resources.callback(logika.stop)
     if configure_pool_budget_from_settings.get() and prisma_client is None:
         from litellm.proxy.db.rust_spend_log_writer import spend_log_writer_runs_in_rust
 

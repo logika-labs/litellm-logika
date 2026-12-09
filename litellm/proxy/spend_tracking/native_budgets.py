@@ -323,7 +323,26 @@ class BudgetDecision(BaseModel):
         )
 
 
+def _amount(value: object) -> float | None:
+    return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else None
+
+
 def native_budget_decision(check: Mapping[str, object]) -> BudgetDecision:
+    """Every budget gate's decision, made in the Rust module: Logika's `budget_check` holds the inputs the gate
+    read beside the decision, and the Rust side records `budget_check.decided` under it, in the same trace."""
+    from litellm import logika
     from litellm.rust_bridge._native import budget_check_decision
 
-    return BudgetDecision.model_validate(budget_check_decision(_CHECK.validate_python(check)))
+    validated: Final = _CHECK.validate_python(check)
+    with logika.event(
+        "budget_check",
+        {
+            "check": str(check.get("check", "")),
+            "spend": _amount(check.get("spend")),
+            "max_budget": _amount(check.get("max_budget")),
+            "soft_budget": _amount(check.get("soft_budget")),
+        },
+    ) as span:
+        decision: Final = BudgetDecision.model_validate(budget_check_decision(validated, logika.traceparent()))
+        span.set_attribute("decision", decision.decision)
+    return decision

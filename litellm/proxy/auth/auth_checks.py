@@ -1317,6 +1317,41 @@ async def _check_opaque_team_member_budget(
     check_opaque_inference_controls(default_budget.model_copy(update={"max_budget": effective_budget}).model_dump())
 
 
+def _logika_budget_gate(
+    valid_token: UserAPIKeyAuth | None,
+    team_object: LiteLLM_TeamTable | None,
+    user_object: LiteLLM_UserTable | None,
+    end_user_object: LiteLLM_EndUserTable | None,
+    general_settings: Mapping[str, object],
+    budget_error: BaseException | None,
+) -> None:
+    """Logika's `budget_gate`: the spend and budget of every scope the request's budgets are judged on, as the
+    rows the gate loaded hold them, beside what the gate concluded, whichever checks ran. A rule over it sees a
+    scope let through over its budget even when the check for that scope never ran."""
+    from litellm import logika
+
+    end_user_budget: Final = end_user_object.litellm_budget_table if end_user_object is not None else None
+    refused: Final = isinstance(budget_error, litellm.BudgetExceededError)
+    logika.moment(
+        "budget_gate",
+        {
+            "key_id": valid_token.token if valid_token is not None else None,
+            "team_id": team_object.team_id if team_object is not None else None,
+            "user_id": user_object.user_id if user_object is not None else None,
+            "team_key": team_object is not None and team_object.team_id is not None,
+            "user_budget_on_team_keys": general_settings.get("apply_user_budget_to_team_keys") is True,
+            "user_spend": user_object.spend if user_object is not None else None,
+            "user_max_budget": user_object.effective_max_budget() if user_object is not None else None,
+            "team_spend": team_object.spend if team_object is not None else None,
+            "team_max_budget": team_object.max_budget if team_object is not None else None,
+            "end_user_spend": end_user_object.spend if end_user_object is not None else None,
+            "end_user_max_budget": end_user_budget.max_budget if end_user_budget is not None else None,
+            "outcome": "refused" if refused else ("failed" if budget_error is not None else "passed"),
+            "refused_scope": getattr(budget_error, "entity_type", None) if refused else None,
+        },
+    )
+
+
 async def common_checks(
     request_body: dict[str, object],
     team_object: LiteLLM_TeamTable | None,
@@ -1822,6 +1857,7 @@ async def common_checks(
         with tracer.trace("litellm.proxy.auth.common_checks.budget_checks"):
             budget_results: Final = await asyncio.gather(*budget_check_coros, return_exceptions=True)
         budget_error: Final = next((r for r in budget_results if isinstance(r, BaseException)), None)
+        _logika_budget_gate(valid_token, team_object, user_object, end_user_object, general_settings, budget_error)
         if budget_error is not None:
             raise budget_error
 

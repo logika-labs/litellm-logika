@@ -7,6 +7,7 @@ use litellm_callbacks_budgets::{
 use litellm_host_python::{
     Execution, Pythonized, from_py_argument, json_from_py, run_async_value, to_py,
 };
+use opentelemetry::KeyValue;
 use pyo3::{
     exceptions::{PyRuntimeError, PyTypeError, PyValueError},
     prelude::*,
@@ -18,10 +19,6 @@ use crate::redis::{
     events::RedisCall,
     store::{request::NativeRequestRedis, spend_counters::NativeSpendCounters},
 };
-
-fn from_model<T: DeserializeOwned>(model: &Bound<'_, PyAny>) -> PyResult<T> {
-    from_py_argument(&model.call_method0("model_dump")?)
-}
 
 fn from_optional_record<T: DeserializeOwned>(record: &Bound<'_, PyAny>) -> PyResult<Option<T>> {
     if record.is_none() {
@@ -123,10 +120,43 @@ impl NativeBudgets {
     }
 }
 
+/// A budget gate's decision. With `traceparent` (the caller's Logika span), Logika's Rust enhancer records it as
+/// `budget_check.decided`: the amounts the decision compared as Rust read them, beside the decision.
 #[pyfunction]
+#[pyo3(signature = (check, traceparent=None))]
 pub(crate) fn budget_check_decision(
     py: Python<'_>,
-    #[pyo3(from_py_with = from_model)] check: Check,
+    check: &Bound<'_, PyAny>,
+    traceparent: Option<String>,
 ) -> PyResult<Py<PyAny>> {
-    to_py(py, &decide(&check))
+    let dumped = json_from_py(&check.call_method0("model_dump")?)?;
+    let parsed: Check = serde_json::from_value(dumped.clone())
+        .map_err(|error| PyValueError::new_err(error.to_string()))?;
+    let decision = decide(&parsed);
+    let decided = serde_json::to_value(&decision).unwrap_or_default();
+    let mut attributes = vec![KeyValue::new(
+        "decision",
+        decided
+            .get("decision")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
+    )];
+    for (name, value) in [
+        ("spend", crate::logika::number(dumped.get("spend"))),
+        (
+            "max_budget",
+            crate::logika::number(dumped.get("max_budget")),
+        ),
+        (
+            "soft_budget",
+            crate::logika::number(dumped.get("soft_budget")),
+        ),
+    ] {
+        if let Some(value) = value {
+            attributes.push(KeyValue::new(name, value));
+        }
+    }
+    crate::logika::moment("budget_check.decided", traceparent.as_deref(), attributes);
+    to_py(py, &decision)
 }

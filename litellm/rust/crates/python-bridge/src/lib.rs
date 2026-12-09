@@ -16,6 +16,7 @@ mod errors;
 mod execution;
 mod http;
 mod logger;
+mod logika;
 mod marshal;
 mod model_cost;
 mod model_registry;
@@ -103,6 +104,8 @@ mod _native {
     use crate::errors::{RustBridgeDeclined, RustDocumentFetchError, RustUpstreamError};
     #[pymodule_export]
     use crate::http::unsupported_tls_settings;
+    #[pymodule_export]
+    use crate::logika::{logika_shutdown, logika_start};
     #[pymodule_export]
     use crate::model_cost::{
         CostMapKept, CostMapRefreshStop, CostMapRefreshed, NativeCostMapSource, NativeFetchFailed,
@@ -350,6 +353,8 @@ mod tests {
                 "claude_code_picker_accepts",
                 "claude_code_read_back",
                 "budget_check_decision",
+                "logika_start",
+                "logika_shutdown",
                 "NativeModelCapacity",
                 "NativeModelCapacityState",
                 "NativeS3Log",

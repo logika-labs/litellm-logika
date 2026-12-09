@@ -99,6 +99,10 @@ strum.workspace = true
 veil.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt", "sync"] }
+# Logika's Rust enhancer, from the Logika checkout beside this fork, and the OpenTelemetry minor it is built on.
+logika-otel = { path = "../../../../../../logika/otel/rust" }
+opentelemetry = { version = "0.33", default-features = false, features = ["trace"] }
+opentelemetry_sdk = { version = "0.33", default-features = false, features = ["trace"] }
 
 [dev-dependencies]
 tracing.workspace = true

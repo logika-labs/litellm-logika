@@ -1028,6 +1028,22 @@ class DBSpendUpdateWriter:
                 llm_router=llm_router,
             ):
                 return False
+            from litellm import logika
+
+            logika.moment(
+                "spend_recorded",
+                {
+                    "call_id": str((kwargs or {}).get("litellm_call_id") or ""),
+                    "amount": float(payload["spend"] or 0.0),
+                    "response_cost": response_cost,
+                    "key_id": hashed_token,
+                    "team_id": team_id,
+                    "user_id": user_id,
+                    "ledger": use_ledger,
+                    "spend_log_kept": keep_spend_logs,
+                },
+                root=True,
+            )
 
             # The auto-router router-day rollup is an aggregate like the daily spend tables, so it is
             # written whether or not per-request spend logs are kept; per-session rows are not.

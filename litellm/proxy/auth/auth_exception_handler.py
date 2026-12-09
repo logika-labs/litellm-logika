@@ -257,11 +257,15 @@ class UserAPIKeyAuthExceptionHandler:
             user_agent: Final = _get_user_agent(request)
 
             # Log authentication failures before identity seeding and callbacks, so the log
-            # survives a raising callback pipeline. Route 401 rejections to WARNING on stdout
-            # (suppressible via LITELLM_LOG=ERROR); anything else is unexpected and logs at ERROR.
+            # survives a raising callback pipeline. Route the proxy's own 4xx rejections (a bad key,
+            # a spent budget) to WARNING on stdout (suppressible via LITELLM_LOG=ERROR): they are the
+            # answer the caller is owed, not a failure, and the `auth` event records them as its
+            # outcome. Anything else is unexpected and logs at ERROR.
             log_extra: Final = {"requester_ip": requester_ip}
             is_invalid_virtual_key: Final = is_invalid_virtual_key_error(e)
-            is_quiet_log: Final = is_unauthorized_error(e) and not litellm.log_client_error_tracebacks
+            is_quiet_log: Final = (
+                is_unauthorized_error(e) or is_expected_client_error(e)
+            ) and not litellm.log_client_error_tracebacks
             logger: Final = verbose_proxy_stdout_logger if is_quiet_log else verbose_proxy_logger
             logger.log(
                 logging.WARNING if is_quiet_log else logging.ERROR,
@@ -334,7 +338,11 @@ class UserAPIKeyAuthExceptionHandler:
                 _as_proxy_exception(e, current_general_settings()), is_invalid_virtual_key
             )
             # If a quiet-logged malformed-key transform yields non-401, escalate to ERROR
-            if is_quiet_log and str(final_exception.code) != str(status.HTTP_401_UNAUTHORIZED):
+            if (
+                is_quiet_log
+                and str(final_exception.code) != str(status.HTTP_401_UNAUTHORIZED)
+                and not is_expected_client_error(final_exception)
+            ):
                 verbose_proxy_logger.error(
                     "litellm.proxy.proxy_server.user_api_key_auth(): Exception occured - %s\nRequester IP Address:%s",
                     final_exception,

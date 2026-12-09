@@ -156,6 +156,7 @@ def _rate_limited(wire: WireAbort) -> Exception:
     headers: Final = fields.get("headers")
     rate_limit_type: Final = fields.get("rate_limit_type")
     descriptor_key: Final = fields.get("descriptor_key")
+    _logika_refused(rate_limit_type, descriptor_key, headers if isinstance(headers, Mapping) else wire.headers)
     return ProxyRateLimitError(
         detail=str(fields.get("detail", wire.message)),
         headers=dict(_HEADERS.validate_python(headers)) if headers is not None else dict(wire.headers),
@@ -991,9 +992,59 @@ def mirror_rate_limit_response(
 
     stash: Final = get_request_stash()
     response: Final = bridge.rate_limit_response(state)
+    if response is not None:
+        logika_rate_limit(_rate_limit_response().validate_python(response))
     if stash is None or response is None:
         return
     stash.rate_limit_response = _rate_limit_response().validate_python(response)
+
+
+def _header_int(headers: Mapping[str, object], name: str) -> int | None:
+    value: Final = next((v for k, v in headers.items() if str(k).lower() == name), None)
+    try:
+        return int(str(value)) if value is not None else None
+    except ValueError:
+        return None
+
+
+def _logika_refused(rate_limit_type: object, descriptor_key: object, headers: Mapping[str, object]) -> None:
+    """Logika's `rate_limit` for a request the Rust limiter refused: the limit it broke as the 429's headers state
+    it (the statuses of a refused request never reach Python)."""
+    from litellm import logika
+
+    kind: Final = str(rate_limit_type or "")
+    unit: Final = "tokens" if "token" in kind else "requests"
+    logika.moment(
+        "rate_limit",
+        {
+            "descriptor": str(descriptor_key or "unknown"),
+            "limit_type": kind or unit,
+            "code": "OVER_LIMIT",
+            "overall_code": "OVER_LIMIT",
+            "current_limit": _header_int(headers, f"x-ratelimit-limit-{unit}"),
+            "limit_remaining": _header_int(headers, f"x-ratelimit-remaining-{unit}"),
+        },
+    )
+
+
+def logika_rate_limit(response: "RateLimitResponse") -> None:
+    """Logika's `rate_limit`: each limit the Rust limiter judged the request on, its limit and what it left,
+    beside the verdict, so a request let through past a limit, or refused within one, shows."""
+    from litellm import logika
+
+    for status in response["statuses"]:
+        logika.moment(
+            "rate_limit",
+            {
+                "descriptor": status["descriptor_key"],
+                "descriptor_value": status.get("descriptor_value"),
+                "limit_type": status["rate_limit_type"],
+                "code": status["code"],
+                "overall_code": response["overall_code"],
+                "current_limit": status["current_limit"],
+                "limit_remaining": status["limit_remaining"],
+            },
+        )
 
 
 def policy(

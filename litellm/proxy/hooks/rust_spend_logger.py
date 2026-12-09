@@ -247,7 +247,24 @@ class SpendLogHost:
         }
 
     def after_write(self, request: Mapping[str, object]) -> None:
+        from litellm import logika
         from litellm.proxy.proxy_server import prisma_client, proxy_logging_obj
+
+        written: Final = _written_row(request)
+        logika.moment(
+            "spend_recorded",
+            {
+                "call_id": _text(_row_kwargs(request.get("position")).get("litellm_call_id")) or "",
+                "amount": _cost(written.get("spend")),
+                "response_cost": _cost(request.get("billable_cost")),
+                "key_id": _text(request.get("token")),
+                "team_id": _text(request.get("team_id")),
+                "user_id": _text(written.get("user")),
+                "ledger": True,
+                "spend_log_kept": request.get("spend_logs_kept") is True,
+            },
+            root=True,
+        )
 
         _spawn(
             proxy_logging_obj.db_spend_update_writer.record_after_ledger_row(

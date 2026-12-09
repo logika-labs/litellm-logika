@@ -31,6 +31,20 @@ async def router_cooldown_event_callback(
     """
     verbose_logger.debug("In router_cooldown_event_callback - updating prometheus")
     _deployment: Final = ctx.registry().deployment(deployment_id)
+    from litellm import logika
+
+    logika.moment(
+        "router_cooldown",
+        {
+            "deployment_id": deployment_id,
+            "model_group": _deployment.model_name if _deployment is not None else None,
+            "error_status": str(exception_status),
+            "cooldown_s": float(
+                cooldown_time if cooldown_time is not None else ctx.health().cooldowns.default_cooldown_time
+            ),
+        },
+        root=True,
+    )
     if _deployment is None:
         verbose_logger.warning(
             "in router_cooldown_event_callback but _deployment is None for deployment_id=%s. Doing nothing",

@@ -61,6 +61,7 @@ from litellm.types.utils import (
 )
 
 if TYPE_CHECKING:
+    from litellm.caching.caching import Cache
     from litellm.litellm_core_utils.litellm_logging import Logging as LiteLLMLoggingObj
     from litellm.llms.anthropic.messages.native.response_cache import (
         AnthropicMessagesStreamCacheWriter,
@@ -447,6 +448,30 @@ def _per_input_embedding_response(
             prompt_tokens_details=_cached_prompt_tokens_details(entry),
         ),
         hidden_params={"cache_hit": True},
+    )
+
+
+def _logika_cache_write(cache: "Cache", kwargs: Mapping[str, object], lookup: Mapping[str, object]) -> None:
+    """Logika's `cache_write`: the key an answer is stored under and who it was stored for, so a later hit on the
+    key served to someone else shows (`cache_stays_in_team`)."""
+    from litellm import logika
+
+    key: Final = lookup.get("cache_key") or cache.get_cache_key(**kwargs)
+    metadata: Final = {
+        **(kwargs.get("metadata") if isinstance(kwargs.get("metadata"), Mapping) else {}),  # pyright: ignore[reportUnknownArgumentType]
+        **(kwargs.get("litellm_metadata") if isinstance(kwargs.get("litellm_metadata"), Mapping) else {}),  # pyright: ignore[reportUnknownArgumentType]
+    }
+    text = lambda value: value if isinstance(value, str) and value else None  # noqa: E731
+    logika.moment(
+        "cache_write",
+        {
+            "cache_key": str(key),
+            "call_id": text(kwargs.get("litellm_call_id")),
+            "key_id": text(metadata.get("user_api_key_hash")) or text(metadata.get("user_api_key")),
+            "team_id": text(metadata.get("user_api_key_team_id")),
+            "user_id": text(metadata.get("user_api_key_user_id")),
+        },
+        root=True,
     )
 
 
@@ -1440,6 +1465,7 @@ class LLMCachingHandler:
         # [OPTIONAL] ADD TO CACHE
         lookup_cache_key: Final = self._known_cache_key_kwargs(new_kwargs)
         if self.should_store_result_in_cache(original_function=original_function, kwargs=new_kwargs):
+            _logika_cache_write(cache, new_kwargs, lookup_cache_key)
             if (
                 isinstance(result, litellm.ModelResponse)
                 or isinstance(result, litellm.EmbeddingResponse)

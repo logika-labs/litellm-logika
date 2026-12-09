@@ -576,6 +576,28 @@ def _shares_logging(request: Mapping[str, object]) -> bool:
     return isinstance(request.get("litellm_logging_obj"), Logging)
 
 
+def _logika_cooldowns_read(ids: Sequence[str], active: object) -> None:
+    """Logika's `router_cooldown_read`: each deployment the routing read as cooling down (the store answers one
+    value or None per id asked), with how long ago its cooldown began beside how long it was to last, so a
+    cooldown that outlives its time shows."""
+    import time as clock
+
+    from litellm import logika
+
+    if not isinstance(active, list | tuple):
+        return
+    now: Final = clock.time()
+    for deployment_id, value in zip(ids, active, strict=False):
+        started = value.get("timestamp") if isinstance(value, Mapping) else getattr(value, "timestamp", None)
+        lasts = value.get("cooldown_time") if isinstance(value, Mapping) else getattr(value, "cooldown_time", None)
+        if not isinstance(started, int | float) or not isinstance(lasts, int | float):
+            continue
+        logika.moment(
+            "router_cooldown_read",
+            {"deployment_id": str(deployment_id), "age_s": float(now - started), "cooldown_s": float(lasts)},
+        )
+
+
 class RustCoreUnsupported(AttributeError):
     """A member or request the Rust core does not serve. It is never forwarded to a Python core."""
 
@@ -3854,7 +3876,9 @@ class RustCore(
         with service_target(service_target_of(step)):
             match step:
                 case CooldownsStep():
-                    return _plain(await self._cooldowns_with_usage(step))
+                    active: Final = await self._cooldowns_with_usage(step)
+                    _logika_cooldowns_read(step.ids, active)
+                    return _plain(active)
                 case OutcomesStep() | CountSuccessStep() | CountFailureStep():
                     return self._answer_outcomes(step)
                 case _:

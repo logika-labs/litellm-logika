@@ -26,6 +26,7 @@ from starlette.exceptions import WebSocketException
 from starlette.requests import ClientDisconnect
 
 import litellm
+from litellm import logika
 from litellm._internal_context import service_target, set_request_parent_otel_span
 from litellm._logging import verbose_logger, verbose_proxy_logger
 from litellm._service_logger import ServiceLogging
@@ -3525,6 +3526,52 @@ def _seed_request_user_id(
 
 
 @tracer.wrap()
+def _auth_refusal(error: BaseException) -> Mapping[str, logika.Attribute] | None:
+    """`auth`'s outcome for an answer the proxy gives on purpose: a refused key (401), a refused route or model
+    (403), a budget or rate limit (429), a request it cannot read (400). Anything else is a failure."""
+    status = getattr(error, "code", None) if isinstance(error, ProxyException) else getattr(error, "status_code", None)
+    try:
+        code = int(str(status))
+    except ValueError:
+        return None
+    raw_kind = getattr(error, "type", "") or ""
+    kind = str(getattr(raw_kind, "value", raw_kind))
+    if 400 <= code < 500 and kind == ProxyErrorTypes.budget_exceeded.value:
+        outcome = "refused_budget"
+    elif code == 401:
+        outcome = "refused_key"
+    elif code == 403:
+        outcome = "refused_access"
+    elif code == 429:
+        outcome = "refused_rate_limit"
+    elif 400 <= code < 500:
+        outcome = "refused_request"
+    else:
+        return None
+    return {"outcome": outcome, "status": code, "refusal_type": kind or type(error).__name__}
+
+
+def logika_auth_allowed(span: logika.Span, auth: UserAPIKeyAuth) -> None:
+    """`auth`'s outcome for a request let through, with the spend and budget of each scope it was let through on,
+    as the key's cached row holds them, so a rule can see a budget passed although spent."""
+    span.set_attributes(
+        logika.present(
+            {
+                "outcome": "allowed",
+                "status": 200,
+                "key_id": auth.token,
+                "team_id": auth.team_id,
+                "user_id": auth.user_id,
+                "key_spend": auth.spend,
+                "key_max_budget": auth.max_budget,
+                "team_spend": auth.team_spend,
+                "team_max_budget": auth.team_max_budget,
+                "budget_throttled": auth.budget_throttle_pct is not None,
+            }
+        )
+    )
+
+
 async def user_api_key_auth(
     request: Request,
     api_key: str = fastapi.Security(api_key_header),
@@ -3556,62 +3603,64 @@ async def user_api_key_auth(
     # triggers (key/user/team object reads) nest under it instead of flattening
     # onto the server span, and name every cache read in it an auth-object read.
     # No-op when OTel V2 isn't active.
-    with (
-        phase_span(f"auth {route}"),
-        service_target(AUTH_OBJECTS_TARGET),
-        spend_counter_batch_scope(_spend_counter_store()),
-    ):
-        try:
-            authenticated: Final = await user_api_key_auth_builder(
-                request=request,
-                api_key=api_key,
-                azure_api_key_header=azure_api_key_header,
-                anthropic_api_key_header=anthropic_api_key_header,
-                google_ai_studio_api_key_header=google_ai_studio_api_key_header,
-                azure_apim_header=azure_apim_header,
-                request_data=request_data,
-                custom_litellm_key_header=custom_litellm_key_header,
-                defer_team_checks=True,
+    with logika.event("auth", {"route": route}, refusal=_auth_refusal) as auth_event:
+        with (
+            phase_span(f"auth {route}"),
+            service_target(AUTH_OBJECTS_TARGET),
+            spend_counter_batch_scope(_spend_counter_store()),
+        ):
+            try:
+                authenticated: Final = await user_api_key_auth_builder(
+                    request=request,
+                    api_key=api_key,
+                    azure_api_key_header=azure_api_key_header,
+                    anthropic_api_key_header=anthropic_api_key_header,
+                    google_ai_studio_api_key_header=google_ai_studio_api_key_header,
+                    azure_apim_header=azure_apim_header,
+                    request_data=request_data,
+                    custom_litellm_key_header=custom_litellm_key_header,
+                    defer_team_checks=True,
+                )
+            except Exception:
+                # The body was read first, so a caller who sent both a malformed body and
+                # a rejected key used to get the 400; the response is unchanged, and the
+                # auth failure is still recorded on the trace by the handler that ran.
+                if body_parse_exception is not None:
+                    raise body_parse_exception
+                raise
+            from litellm.proxy.proxy_server import (
+                general_settings,  # pyright: ignore[reportUnknownVariableType]  # proxy global is validated below
             )
-        except Exception:
-            # The body was read first, so a caller who sent both a malformed body and
-            # a rejected key used to get the 400; the response is unchanged, and the
-            # auth failure is still recorded on the trace by the handler that ran.
-            if body_parse_exception is not None:
-                raise body_parse_exception
-            raise
-        from litellm.proxy.proxy_server import (
-            general_settings,  # pyright: ignore[reportUnknownVariableType]  # proxy global is validated below
-        )
 
-        settings: Final = _GENERAL_SETTINGS_ADAPTER.validate_python(general_settings)
-        request_auth: Final = authenticated.model_copy() if settings.get("access_group_rules") else authenticated
-        request_auth.budget_reservation = None
-        request_auth.agent_caller = agent_caller_from_headers(safe_get_request_headers(request), request_auth)
-        _seed_request_destinations(request_auth, request)
-        _seed_request_user_id(
-            request_auth,
-            cast(Mapping[str, object], request_data),  # cast-ok: request bodies are dynamically typed
-            request,
-        )
-
-        # A body that never parsed is authenticated (so the trace carries identity
-        # and this ``auth`` span) but not authorized: there is no model to check it
-        # against, and budget reservation would increment live spend counters that
-        # only the endpoint's post-call path releases; the endpoint never runs, since
-        # the parse failure is raised below.
-        authorized_auth: Final = (
-            await _authorize_authenticated_request(
-                user_api_key_auth_obj=request_auth,
-                request=request,
-                request_data=request_data,
-                route=route,
-                api_key=api_key,
+            settings: Final = _GENERAL_SETTINGS_ADAPTER.validate_python(general_settings)
+            request_auth: Final = authenticated.model_copy() if settings.get("access_group_rules") else authenticated
+            request_auth.budget_reservation = None
+            request_auth.agent_caller = agent_caller_from_headers(safe_get_request_headers(request), request_auth)
+            _seed_request_destinations(request_auth, request)
+            _seed_request_user_id(
+                request_auth,
+                cast(Mapping[str, object], request_data),  # cast-ok: request bodies are dynamically typed
+                request,
             )
-            if body_parse_exception is None
-            else None
-        )
 
+            # A body that never parsed is authenticated (so the trace carries identity
+            # and this ``auth`` span) but not authorized: there is no model to check it
+            # against, and budget reservation would increment live spend counters that
+            # only the endpoint's post-call path releases; the endpoint never runs, since
+            # the parse failure is raised below.
+            authorized_auth: Final = (
+                await _authorize_authenticated_request(
+                    user_api_key_auth_obj=request_auth,
+                    request=request,
+                    request_data=request_data,
+                    route=route,
+                    api_key=api_key,
+                )
+                if body_parse_exception is None
+                else None
+            )
+
+        logika_auth_allowed(auth_event, authorized_auth or request_auth)
     user_api_key_auth_obj: Final = authorized_auth or request_auth
 
     # Identity is now resolved. Seed it AFTER the auth span closes so the Baggage

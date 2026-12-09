@@ -2061,6 +2061,9 @@ def handle_rate_limit_error(
     requested_model: str | None = None,
 ) -> None:
     """Handle rate limit exceeded by raising :class:`ProxyRateLimitError` (a 429)."""
+    from litellm.proxy.hooks.parallel_request_limiter_v3_native import logika_rate_limit
+
+    logika_rate_limit(response)
     for status in response["statuses"]:
         if status["code"] == "OVER_LIMIT":
             descriptor_key = status["descriptor_key"]
