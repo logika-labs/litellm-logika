@@ -10,15 +10,11 @@ from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 from litellm._internal_context import with_service_target
 from litellm.constants import (
     KEY_EXPIRY_ALERT_JOB_NAME,
-    KEY_EXPIRY_ALERT_MAX_DAYS,
     LITELLM_KEY_EXPIRY_ALERT_CHECK_INTERVAL_SECONDS,
 )
 from litellm.proxy.common_utils.key_expiry_alerts import key_expiry_alert_days
 from litellm.proxy.db.db_transaction_queue.pod_lock_manager import POD_LOCK_TARGET, PodLockManager
-from litellm.proxy.utils import PrismaClient, query_raw_rows
-from litellm.repositories.chunked_in import find_many_in
-from litellm.repositories.user_repository import UserRepository
-from litellm.types.integrations.key_expiring_email import VIRTUAL_KEY_EXPIRING_EMAIL_EVENT
+from litellm.proxy.utils import PrismaClient
 
 _METADATA: Final[TypeAdapter[Mapping[str, object] | None]] = TypeAdapter(Mapping[str, object] | None)
 _NO_METADATA: Final[Mapping[str, object]] = MappingProxyType({})
@@ -151,32 +147,6 @@ class KeyExpiryAlertManager:
 
     async def _send_due_alerts(self) -> None:
         logger.debug("Enterprise package not installed, skipping key expiry alerts")
-        return
-
-        if not (await get_email_settings(self.prisma_client)).get(VIRTUAL_KEY_EXPIRING_EMAIL_EVENT, False):  # pyright: ignore[reportUnknownMemberType]  # litellm_enterprise is absent from the type-check venv
-            return
-        default_days: Final = self.default_days()
-        now: Final = self.clock().astimezone(timezone.utc)
-        rows: Final = _ROWS.validate_python(
-            await query_raw_rows(
-                self.prisma_client.db,
-                _EXPIRING_KEYS_SQL,
-                now,
-                now + timedelta(days=KEY_EXPIRY_ALERT_MAX_DAYS),
-                now + timedelta(days=default_days or 0),
-            )
-        )
-        keys: Final = tuple(key for row in rows if (key := _key_or_none(row)) is not None)
-        user_ids: Final = sorted(frozenset(key.user_id for key in keys if key.user_id))
-        if not user_ids:
-            return
-        owners: Final = await find_many_in(UserRepository(self.prisma_client).table, "user_id", user_ids)
-        owner_emails: Final = {owner.user_id: owner.user_email for owner in owners if owner.user_email}
-        for key in keys:
-            try:
-                await self._process_key(key, now, owner_emails, default_days)
-            except Exception:
-                logger.exception("Failed to process a key expiry alert")
 
     @with_service_target(_KEY_EXPIRY_ALERT_CLAIMS_TARGET)
     async def _process_key(

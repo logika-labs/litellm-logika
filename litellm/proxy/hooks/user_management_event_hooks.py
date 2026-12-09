@@ -6,7 +6,6 @@ import asyncio
 from datetime import datetime, timezone
 from typing import Final
 
-import litellm
 from litellm._logging import verbose_proxy_logger
 from litellm._uuid import uuid
 from litellm.proxy._types import (
@@ -146,30 +145,6 @@ class UserManagementEventHooks:
             "Defaulting to using Legacy Email Hooks." + CommonProxyErrors.missing_enterprise_package.value
         )
         return False
-
-        email_loggers: Final = tuple(
-            email_logger
-            for email_logger in litellm.logging_callback_manager.get_custom_loggers_for_type(
-                callback_type=BaseEmailLogger
-            )
-            if isinstance(email_logger, BaseEmailLogger)
-        )
-        if len(email_loggers) == 0:
-            return False
-
-        send_outcomes: Final = await asyncio.gather(
-            *(email_logger.send_user_invitation_email(event=event) for email_logger in email_loggers),
-            return_exceptions=True,
-        )
-        for outcome in send_outcomes:
-            if isinstance(outcome, BaseException):
-                verbose_proxy_logger.error(
-                    "Error sending v2 user invitation email for user_id=%s: %s",
-                    event.user_id,
-                    str(outcome),
-                )
-
-        return any(not isinstance(outcome, BaseException) for outcome in send_outcomes)
 
     @staticmethod
     async def send_legacy_v1_user_invitation_email(

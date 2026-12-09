@@ -166,7 +166,6 @@ def initialize_callbacks_on_proxy(
     from litellm.litellm_core_utils.logging_callback_manager import (
         LoggingCallbackManager,
     )
-    from litellm.proxy.proxy_server import prisma_client
 
     verbose_proxy_logger.debug(
         "%sinitializing callbacks=%s on proxy%s",
@@ -238,13 +237,9 @@ def initialize_callbacks_on_proxy(
                 pii_masking_object = OPTIONAL_PresidioPIIMasking(**_PresidioOptions(**params))
                 imported_list.append(pii_masking_object)
             elif isinstance(callback, str) and callback == "llamaguard_moderations":
-                raise Exception(
-                    "MissingTrying to use Llama Guard" + CommonProxyErrors.missing_enterprise_package.value
-                )
+                raise Exception("MissingTrying to use Llama Guard" + CommonProxyErrors.missing_enterprise_package.value)
             elif isinstance(callback, str) and callback == "hide_secrets":
-                raise Exception(
-                    "Trying to use Secret Detection" + CommonProxyErrors.missing_enterprise_package.value
-                )
+                raise Exception("Trying to use Secret Detection" + CommonProxyErrors.missing_enterprise_package.value)
             elif isinstance(callback, str) and callback == "openai_moderations":
                 raise Exception(
                     "Trying to use OpenAI Moderations Check,"
@@ -271,8 +266,7 @@ def initialize_callbacks_on_proxy(
                 imported_list.append(aporia_guardrail_object)
             elif isinstance(callback, str) and callback == "google_text_moderation":
                 raise Exception(
-                    "Trying to use Google Text Moderation,"
-                    + CommonProxyErrors.missing_enterprise_package_docker.value
+                    "Trying to use Google Text Moderation," + CommonProxyErrors.missing_enterprise_package_docker.value
                 )
             elif isinstance(callback, str) and callback == "llmguard_moderations":
                 raise Exception("Trying to use Llm Guard" + CommonProxyErrors.missing_enterprise_package.value)
