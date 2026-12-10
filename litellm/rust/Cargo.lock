@@ -5732,6 +5732,8 @@ checksum = "0ceec5bc11778974d1bcb055b18002eba7f4b3518b6a0081b3af5f21666da9ad"
 [[package]]
 name = "logika-otel"
 version = "0.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a656696262def2877c2b1fe17d03ca21d1db8b9f8e2c06b5506cc0a65e3e8732"
 dependencies = [
  "aes-siv",
  "flate2",

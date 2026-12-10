@@ -2,7 +2,8 @@
 
 This is LiteLLM 1.113.0 with the flows that fail silently instrumented for [Logika](https://logika.host), which
 judges what a running proxy logs against the rules in [`logika.json`](logika.json) and raises what breaks one.
-It is a demonstration, not a maintained distribution.
+It is a demonstration, never synced with upstream, not a maintained distribution. It is not affiliated with or
+endorsed by BerriAI; "LiteLLM" names the upstream project it is a fork of.
 
 What changed from upstream:
 
@@ -10,10 +11,20 @@ What changed from upstream:
   dependency are gone; every import of it takes the path an install without the package always took. Everything
   else stays under LiteLLM's MIT licence ([LICENSE](LICENSE)).
 - **Logika events** from Python (`litellm/logika.py`, through Logika's Python enhancer `logika_otel`) and from the
-  Rust module (`litellm/rust/crates/python-bridge/src/logika.rs`, through Logika's Rust enhancer), both read from
-  the Logika checkout beside this one (`../../logika`).
+  Rust module (`litellm/rust/crates/python-bridge/src/logika.rs`, through Logika's Rust enhancer, `logika-otel` on
+  crates.io). The Python enhancer is not published yet: see [Building](#building).
 - **A ledger**, `logika.json`, written by `logika init` and filled with the events and rules below.
 - **Tests and a demo** in `tests/logika/`.
+
+## Building
+
+Logika's Python enhancer (`logika_otel`) is not published yet, so `pyproject.toml` takes it from a local copy of
+its source: `[tool.uv.sources]` names `../../logika/otel/python`, a path relative to this repository. Put the
+enhancer's source there, or point that line at wherever it is. Once it is published, deleting the line installs
+`logika-otel` from PyPI. The Rust enhancer comes from crates.io.
+
+`logika.json` names no Logika project: `logika login` (or `logika init`) in this repository signs in, picks or
+creates one, and writes its id there. The Logika CLI installs with `curl -fsSL https://logika.host/install.sh | sh`.
 
 ## Turning it on
 

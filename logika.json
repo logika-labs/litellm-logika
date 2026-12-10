@@ -1,6 +1,5 @@
 {
   "ledger": "litellm",
-  "project": "pr_AO8UzPCl",
   "components": [
     {
       "name": "litellm",
