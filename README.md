@@ -1,3 +1,7 @@
+> **This is [LiteLLM](https://github.com/BerriAI/litellm), instrumented with [Logika](https://logika.host) to catch its real bugs.**
+> [LOGIKA.md](LOGIKA.md) shows what Logika catches here and how to run it yourself.
+> This fork is not affiliated with or endorsed by the LiteLLM project.
+
 <h1 align="center">
         🚅 LiteLLM
     </h1>
